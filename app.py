@@ -162,14 +162,14 @@ if page == "🏠 Dashboard":
         if anomalies.empty:
             st.success("✅ No significant energy anomalies detected.")
         else:
-            for warning in detected_anomalies:
+            for _, row in anomalies.iterrows():
                 st.warning(
                     f"""⚠️ High Energy Consumption
 
-{warning['machine']} is consuming significantly more energy than the plant average.
+{row['Machine']} is consuming significantly more energy than the plant average.
 
-Energy: {warning['energy']:,.2f} kWh
-Plant average: {warning['average_energy']:,.2f} kWh
+Energy: {row['Energy (kWh)']:,.2f} kWh
+Plant average: {average_energy:,.2f} kWh
 
 Investigate operating conditions, runtime, and maintenance requirements."""
                 )
