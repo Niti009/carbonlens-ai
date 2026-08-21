@@ -253,6 +253,31 @@ if page == "🏠 Dashboard":
 
     st.divider()
 
+    # ---------------- AI Energy Warnings ---------------- #
+    st.subheader("⚠️ AI Energy Warnings")
+
+    average_energy = df["Energy (kWh)"].mean()
+    anomalies = df[df["Energy (kWh)"] > average_energy * 1.25]
+
+    if anomalies.empty:
+        st.success("✅ No significant energy anomalies detected.")
+    else:
+        for _, row in anomalies.iterrows():
+            machine_name = row["Machine"]
+            energy_consumption = row["Energy (kWh)"]
+            st.warning(
+                f"""⚠️ {machine_name}
+
+Energy consumption is significantly above the plant average.
+
+Energy: {energy_consumption:,.2f} kWh
+Plant average: {average_energy:,.2f} kWh
+
+Investigate operating conditions, runtime, or maintenance requirements."""
+            )
+
+    st.divider()
+
     # ---------------- AI Executive Report ---------------- #
     st.subheader("🌱 Sustainability Check")
 
