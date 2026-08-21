@@ -105,7 +105,9 @@ if page == "🏠 Dashboard":
     ].mean()
 
     average_energy = df["Energy (kWh)"].mean()
-    anomalies = df[df["Energy (kWh)"] > average_energy * 1.25]
+    anomalies = df.loc[
+        df["Energy (kWh)"] > average_energy * 1.25
+    ]
 
     energy_efficiency_score = 100 / (1 + (average_energy / 1000))
     anomaly_score = 100 * (1 - (len(anomalies) / max(len(df), 1)))
@@ -176,17 +178,17 @@ Investigate operating conditions, runtime, and maintenance requirements."""
 
         st.subheader("📋 AI Sustainability Assessment")
         if st.button("🤖 Run AI Sustainability Check"):
-            with st.spinner("Analyzing industrial energy data..."):
-                analysis = generate_executive_analysis(summary)
-            st.session_state.ai_report_analysis = analysis
+            try:
+                with st.spinner("Analyzing industrial energy data..."):
+                    analysis = generate_executive_analysis(summary)
+                st.session_state.ai_report_analysis = analysis
+            except Exception as e:
+                st.error(f"Groq AI error: {e}")
 
         if "ai_report_analysis" in st.session_state:
             analysis = st.session_state.ai_report_analysis
-            if analysis.startswith("AI analysis is temporarily unavailable"):
-                st.warning(analysis)
-            else:
-                st.success("AI analysis complete")
-                st.markdown(analysis)
+            st.success("AI analysis complete")
+            st.markdown(analysis)
 
             st.download_button(
                 label="⬇ Download AI Report",
