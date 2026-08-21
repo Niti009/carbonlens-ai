@@ -1,5 +1,4 @@
 import streamlit as st
-import pandas as pd
 
 from utils.analytics import get_statistics
 from utils.data_generator import generate_data
@@ -92,18 +91,6 @@ if page == "🏠 Dashboard":
     total_cost = df["Cost (₹)"].sum()
     st.write("Total Carbon:", total_carbon)
 
-    # Sustainability Score (0–100)
-
-    max_expected_carbon = 30000
-
-    sustainability_score = max(
-        0,
-        min(
-            100,
-            100 - ((total_carbon / max_expected_carbon) * 100),
-        ),
-    )
-
     highest_machine = df.loc[df["Energy (kWh)"].idxmax()]
 
     prediction_df = predict_energy(df)
@@ -116,6 +103,13 @@ if page == "🏠 Dashboard":
     predicted_carbon = prediction_df[
         "Predicted Carbon (kg CO₂)"
     ].mean()
+
+    average_energy = df["Energy (kWh)"].mean()
+    anomalies = df[df["Energy (kWh)"] > average_energy * 1.25]
+
+    energy_efficiency_score = 100 / (1 + (average_energy / 1000))
+    anomaly_score = 100 * (1 - (len(anomalies) / max(len(df), 1)))
+    sustainability_score = (0.8 * energy_efficiency_score) + (0.2 * anomaly_score)
 
     c1, c2, c3, c4 = st.columns(4)
 
@@ -139,69 +133,81 @@ if page == "🏠 Dashboard":
         f"{sustainability_score:.1f}/100"
     )
 
+    detected_anomalies = [
+        {
+            "machine": str(row["Machine"]),
+            "energy": float(row["Energy (kWh)"]),
+            "average_energy": float(average_energy),
+        }
+        for _, row in anomalies.iterrows()
+    ]
+
+    summary = {
+        "plant": plant,
+        "total_energy": float(total_energy),
+        "total_carbon": float(total_carbon),
+        "total_cost": float(total_cost),
+        "highest_machine": highest_machine["Machine"],
+        "highest_energy": float(highest_machine["Energy (kWh)"]),
+        "predicted_energy": float(predicted_energy),
+        "predicted_carbon": float(predicted_carbon),
+        "anomalies": detected_anomalies,
+    }
+
+    with st.container(border=True):
+        st.markdown("## 🤖 CARBONLENS AI INTELLIGENCE")
+        st.caption("AI-powered analysis of your plant's energy performance.")
+
+        st.subheader("⚠️ AI Energy Warnings")
+        if anomalies.empty:
+            st.success("✅ No significant energy anomalies detected.")
+        else:
+            for warning in detected_anomalies:
+                st.warning(
+                    f"""⚠️ High Energy Consumption
+
+{warning['machine']} is consuming significantly more energy than the plant average.
+
+Energy: {warning['energy']:,.2f} kWh
+Plant average: {warning['average_energy']:,.2f} kWh
+
+Investigate operating conditions, runtime, and maintenance requirements."""
+                )
+
+        st.subheader("📋 AI Sustainability Assessment")
+        if st.button("🤖 Run AI Sustainability Check"):
+            with st.spinner("Analyzing industrial energy data..."):
+                analysis = generate_executive_analysis(summary)
+            st.session_state.ai_report_analysis = analysis
+
+        if "ai_report_analysis" in st.session_state:
+            analysis = st.session_state.ai_report_analysis
+            if analysis.startswith("AI analysis is temporarily unavailable"):
+                st.warning(analysis)
+            else:
+                st.success("AI analysis complete")
+                st.markdown(analysis)
+
+            st.download_button(
+                label="⬇ Download AI Report",
+                data=analysis,
+                file_name="CarbonLens_AI_Report.txt",
+                mime="text/plain",
+            )
+
     st.divider()
 
     # ---------------- Plant Health Indicator ---------------- #
-    def _normalize_to_0_100(value: float, min_v: float, max_v: float) -> float:
-        if max_v == min_v:
-            return 50.0
-        scaled = (value - min_v) / (max_v - min_v)
-        return float(max(0.0, min(100.0, scaled * 100.0)))
-
     def _health_status_from_score(score_0_100: float) -> str:
-        # Required categories:
-        # 🟢 Excellent, 🟢 Good, 🟡 Moderate, 🔴 At Risk
         if score_0_100 >= 80:
             return "🟢 Excellent"
-        if score_0_100 >= 60:
+        if score_0_100 >= 65:
             return "🟢 Good"
-        if score_0_100 >= 40:
+        if score_0_100 >= 45:
             return "🟡 Moderate"
         return "🔴 At Risk"
 
-    # Dataset-sensitive health score derived from sustainability metrics.
-    # Uses per-dataset min/max to normalize so status varies with the uploaded dataset.
-    carbon_rate = (total_carbon / max(total_energy, 1e-9))
-    predicted_rate = (predicted_carbon / max(predicted_energy, 1e-9))
-
-    # Construct a practical per-dataset baseline range using the uploaded dataset.
-    # Higher energy and higher carbon intensities generally indicate worse sustainability.
-    carbon_per_energy_series = (df["Carbon (kg CO₂)"] / df["Energy (kWh)"]).replace([pd.NA, float("inf"), -float("inf")], pd.NA).dropna()
-    if carbon_per_energy_series.empty:
-        carbon_per_energy_min = carbon_rate
-        carbon_per_energy_max = carbon_rate
-    else:
-        carbon_per_energy_min = float(carbon_per_energy_series.min())
-        carbon_per_energy_max = float(carbon_per_energy_series.max())
-
-    # Normalize sustainability (lower carbon intensity -> higher health).
-    carbon_intensity_health = 100.0 - _normalize_to_0_100(
-        carbon_rate,
-        carbon_per_energy_min,
-        carbon_per_energy_max,
-    )
-
-    # Include cost intensity similarly (cost per kWh). If Cost is missing or non-numeric, fall back to carbon-only.
-    if "Cost (₹)" in df.columns:
-        cost_series = (df["Cost (₹)"] / df["Energy (kWh)"]).replace([pd.NA, float("inf"), -float("inf")], pd.NA).dropna()
-        if cost_series.empty:
-            cost_rate = float(total_cost / max(total_energy, 1e-9))
-            cost_min = cost_rate
-            cost_max = cost_rate
-        else:
-            cost_rate = float(total_cost / max(total_energy, 1e-9))
-            cost_min = float(cost_series.min())
-            cost_max = float(cost_series.max())
-
-        cost_health = 100.0 - _normalize_to_0_100(cost_rate, cost_min, cost_max)
-        health_score = (0.7 * carbon_intensity_health) + (0.3 * cost_health)
-    else:
-        health_score = carbon_intensity_health
-
-    # Lightly incorporate predicted delta to avoid static scores.
-    predicted_delta = predicted_rate - carbon_rate
-    health_score = float(max(0.0, min(100.0, health_score - (predicted_delta * 0.5))))
-
+    health_score = float(max(0.0, min(100.0, sustainability_score)))
     plant_health_label = _health_status_from_score(health_score)
 
     with st.container(border=True):
@@ -252,75 +258,6 @@ if page == "🏠 Dashboard":
         )
 
     st.divider()
-
-    # ---------------- AI Energy Warnings ---------------- #
-    st.subheader("⚠️ AI Energy Warnings")
-
-    average_energy = df["Energy (kWh)"].mean()
-    anomalies = df[df["Energy (kWh)"] > average_energy * 1.25]
-
-    if anomalies.empty:
-        st.success("✅ No significant energy anomalies detected.")
-    else:
-        for _, row in anomalies.iterrows():
-            machine_name = row["Machine"]
-            energy_consumption = row["Energy (kWh)"]
-            st.warning(
-                f"""⚠️ {machine_name}
-
-Energy consumption is significantly above the plant average.
-
-Energy: {energy_consumption:,.2f} kWh
-Plant average: {average_energy:,.2f} kWh
-
-Investigate operating conditions, runtime, or maintenance requirements."""
-            )
-
-    st.divider()
-
-    # ---------------- AI Executive Report ---------------- #
-    st.subheader("🌱 Sustainability Check")
-
-
-    summary = {
-
-        "plant": plant,
-
-        "total_energy": total_energy,
-
-        "total_carbon": float(total_carbon),
-
-        "total_cost": float(total_cost),
-
-
-        "highest_machine": highest_machine["Machine"],
-
-        "highest_energy": highest_machine["Energy (kWh)"],
-
-        "predicted_energy": predicted_energy,
-
-        "predicted_carbon": predicted_carbon
-    }
-    if st.button("🌱 Run Sustainability Check"):
-        with st.spinner("Analyzing industrial energy data..."):
-            analysis = generate_executive_analysis(summary)
-
-        # Persist analysis for reliable downloads
-        st.session_state.ai_report_analysis = analysis
-
-        st.success("Analysis Complete")
-
-
-        with st.container(border=True):
-            st.markdown(analysis)
-
-        st.download_button(
-            label="⬇ Download Report",
-            data=st.session_state.ai_report_analysis,
-            file_name="CarbonLens_AI_Report.txt",
-            mime="text/plain",
-        )
-
 
     # --------------------------------------------------
     # Analytics

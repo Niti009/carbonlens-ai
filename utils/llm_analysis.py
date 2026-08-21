@@ -20,6 +20,16 @@ def _get_groq_client():
 
 
 def generate_executive_analysis(summary):
+    anomalies = summary.get("anomalies", [])
+    if anomalies:
+        anomaly_details = "\n".join(
+            f"- {item['machine']}: {item['energy']:.2f} kWh "
+            f"(plant average: {item['average_energy']:.2f} kWh)"
+            for item in anomalies
+        )
+    else:
+        anomaly_details = "None detected by the data-driven 25% threshold."
+
     prompt = f"""
 You are CarbonLens AI, an advanced Industrial Sustainability Intelligence system.
 
@@ -57,6 +67,9 @@ PERFORMANCE METRICS
 • Predicted Average Carbon:
 {summary['predicted_carbon']:.2f} kg CO₂
 
+• Data-Driven Energy Warnings:
+{anomaly_details}
+
 =========================
 INSTRUCTIONS
 =========================
@@ -73,7 +86,7 @@ Provide a brief assessment of the plant's current sustainability performance.
 
 List exactly 3 concise bullet points.
 
-## 💡 Recommended Actions
+## 💡 AI Recommendations
 
 List exactly 3 practical recommendations.
 
@@ -92,38 +105,18 @@ RULES
 • Do not mention that you are an AI model.
 """
 
-    client = _get_groq_client()
-    if client is None:
-        return """
-### ❌ Sustainability Check Failed
-
-CarbonLens AI could not generate the sustainability report.
-
-**Error**
-
-GROQ_API_KEY is not configured.
-
-Please verify your .env file and deployment environment variables.
-"""
-
     try:
+        client = _get_groq_client()
+        if client is None:
+            return "AI analysis is temporarily unavailable. Please try again."
+
         response = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
-            max_tokens=500,
+            max_completion_tokens=500,
         )
         return response.choices[0].message.content
-    except Exception as e:
-        return f"""
-### ❌ Sustainability Check Failed
-
-CarbonLens AI could not generate the sustainability report.
-
-**Error**
-
-{str(e)}
-
-Please verify your internet connection and Groq API configuration.
-"""
+    except Exception:
+        return "AI analysis is temporarily unavailable. Please try again."
 
