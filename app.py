@@ -58,19 +58,14 @@ plant = st.sidebar.selectbox(
 st.sidebar.markdown("---")
 
 # --------------------------------------------------
-# Upload Dataset ONCE
+# Upload Dataset
 # --------------------------------------------------
 
-if "energy_df" not in st.session_state:
+df = upload_csv()
 
-    uploaded_file = upload_csv()
+if df is None:
+    df = generate_data()
 
-    if uploaded_file is None:
-        st.session_state.energy_df = generate_data()
-    else:
-        st.session_state.energy_df = uploaded_file
-
-df = st.session_state.energy_df
 df = calculate_carbon(df)
 
 # --------------------------------------------------
@@ -108,9 +103,11 @@ if page == "🏠 Dashboard":
     anomalies = df.loc[
         df["Energy (kWh)"] > average_energy * 1.25
     ]
+    anomaly_count = len(anomalies)
+    anomalies = anomalies.drop_duplicates(subset=["Machine"])
 
     energy_efficiency_score = 100 / (1 + (average_energy / 1000))
-    anomaly_score = 100 * (1 - (len(anomalies) / max(len(df), 1)))
+    anomaly_score = 100 * (1 - (anomaly_count / max(len(df), 1)))
     sustainability_score = (0.8 * energy_efficiency_score) + (0.2 * anomaly_score)
 
     c1, c2, c3, c4 = st.columns(4)
@@ -135,15 +132,6 @@ if page == "🏠 Dashboard":
         f"{sustainability_score:.1f}/100"
     )
 
-    detected_anomalies = [
-        {
-            "machine": str(row["Machine"]),
-            "energy": float(row["Energy (kWh)"]),
-            "average_energy": float(average_energy),
-        }
-        for _, row in anomalies.iterrows()
-    ]
-
     summary = {
         "plant": plant,
         "total_energy": float(total_energy),
@@ -153,7 +141,6 @@ if page == "🏠 Dashboard":
         "highest_energy": float(highest_machine["Energy (kWh)"]),
         "predicted_energy": float(predicted_energy),
         "predicted_carbon": float(predicted_carbon),
-        "anomalies": detected_anomalies,
     }
 
     with st.container(border=True):
@@ -166,14 +153,10 @@ if page == "🏠 Dashboard":
         else:
             for _, row in anomalies.iterrows():
                 st.warning(
-                    f"""⚠️ High Energy Consumption
-
-{row['Machine']} is consuming significantly more energy than the plant average.
-
-Energy: {row['Energy (kWh)']:,.2f} kWh
-Plant average: {average_energy:,.2f} kWh
-
-Investigate operating conditions, runtime, and maintenance requirements."""
+                    f"⚠️ {row['Machine']} — High Energy Consumption\n\n"
+                    f"Energy: {row['Energy (kWh)']:,.2f} kWh\n"
+                    f"Plant average: {average_energy:,.2f} kWh\n\n"
+                    "Investigate operating conditions, runtime, and maintenance requirements."
                 )
 
         st.subheader("📋 AI Sustainability Assessment")
